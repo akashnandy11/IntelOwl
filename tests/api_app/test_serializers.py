@@ -571,6 +571,48 @@ class FileJobCreateSerializerTestCase(CustomTestCase):
         zip_analyzer.delete()
         word_analyzer.delete()
 
+    def test_zip_disambiguation_xlsm_uses_macro_enabled_mimetype(self):
+        xlsx_analyzer = AnalyzerConfig.objects.create(
+            name="test_xlsx",
+            python_module=PythonModule.objects.get(
+                base_path=PythonModuleBasePaths.FileAnalyzer.value,
+                module="yara_scan.YaraScan",
+            ),
+            description="test xlsx",
+            disabled=False,
+            supported_filetypes=[MimeTypes.DOC.value],
+            type="file",
+            run_hash=False,
+        )
+        xlsm_analyzer = AnalyzerConfig.objects.create(
+            name="test_xlsm",
+            python_module=PythonModule.objects.get(
+                base_path=PythonModuleBasePaths.FileAnalyzer.value,
+                module="yara_scan.YaraScan",
+            ),
+            description="test xlsm",
+            disabled=False,
+            supported_filetypes=[MimeTypes.EXCEL_MACRO2.value],
+            type="file",
+            run_hash=False,
+        )
+        all_analyzers = [xlsx_analyzer, xlsm_analyzer]
+
+        # a macro-enabled workbook must match only the macro-enabled analyzer
+        xlsm_selected = FileJobSerializer.set_analyzers_to_execute(
+            self.fas, all_analyzers, tlp="CLEAR", file_mimetype=MimeTypes.ZIP1.value, file_name="macro.xlsm"
+        )
+        self.assertCountEqual(xlsm_selected, [xlsm_analyzer])
+
+        # a plain workbook must keep matching the xlsx analyzer only
+        xlsx_selected = FileJobSerializer.set_analyzers_to_execute(
+            self.fas, all_analyzers, tlp="CLEAR", file_mimetype=MimeTypes.ZIP1.value, file_name="sheet.xlsx"
+        )
+        self.assertCountEqual(xlsx_selected, [xlsx_analyzer])
+
+        xlsx_analyzer.delete()
+        xlsm_analyzer.delete()
+
 
 class ObservableJobCreateSerializerTestCase(CustomTestCase):
     def setUp(self) -> None:
